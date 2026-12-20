@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scout Slides · La Salle MBB</title>
+<style>
+  :root {
+    --navy: #00205f; --navy-2: #0b2f7a; --gold: #f5c400; --ink: #1b2233;
+    --muted: #667085; --line: #d9dee8; --bg: #f4f6fa; --card: #fff; --red: #b42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+         color: var(--ink); background: var(--bg); }
+  header { background: var(--navy); color: #fff; padding: 14px 24px; display: flex;
+           align-items: center; gap: 14px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 650; }
+  header h1 span { color: var(--gold); }
+  header .sub { color: #c7d2ec; font-size: 13px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 24px 120px; }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+           padding: 16px 18px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted);
+          font-weight: 600; }
+  input, select, textarea { font: inherit; color: var(--ink); border: 1px solid var(--line);
+          border-radius: 6px; padding: 7px 9px; background: #fff; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--gold); border-color: var(--navy); }
+  textarea { resize: vertical; min-height: 54px; width: 100%; }
+  button { font: inherit; border: 1px solid var(--line); background: #fff; color: var(--ink);
+           border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+  button:hover { background: #eef1f7; }
+  button.primary { background: var(--navy); color: #fff; border-color: var(--navy); font-weight: 600; }
+  button.primary:hover { background: var(--navy-2); }
+  button.gold { background: var(--gold); border-color: var(--gold); color: var(--navy); font-weight: 700; }
+  button.icon { padding: 4px 8px; line-height: 1; }
+  button:disabled { opacity: .5; cursor: default; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .status.err { color: var(--red); }
+  h2 { font-size: 15px; margin: 22px 0 8px; display: flex; gap: 8px; align-items: baseline; }
+  h2 .count { color: var(--muted); font-weight: 500; font-size: 13px; }
+  .warn { color: #b54708; font-size: 12px; font-weight: 500; }
+  /* Player card: photo | fields | controls, each in a fixed column. */
+  .player { display: grid; grid-template-columns: 96px minmax(0, 1fr) 140px; gap: 16px;
+            background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+            padding: 14px; margin-bottom: 10px; align-items: start; }
+  .player.out { opacity: .6; }
+  .photo { width: 96px; height: 128px; border-radius: 6px; background: #e6e9ef center/cover no-repeat;
+           position: relative; overflow: hidden; cursor: pointer; border: 1px solid var(--line); }
+  .photo span { position: absolute; inset: auto 0 0 0; background: rgba(0,32,95,.8); color: #fff;
+                font-size: 11px; text-align: center; padding: 3px 0; opacity: 0; transition: opacity .15s; }
+  .photo:hover span { opacity: 1; }
+  .fields { display: grid; gap: 10px; }
+  .bio, .stats { display: grid; gap: 8px; }
+  .bio { grid-template-columns: 64px minmax(160px, 1fr) 64px 64px 72px 72px; }
+  .stats { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .bio input, .stats input { width: 100%; min-width: 0; }
+  .w-l { width: 230px; }
+  .controls { display: grid; gap: 8px; }
+  .controls select { width: 100%; }
+  .controls .btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  @media (max-width: 760px) {
+    .player { grid-template-columns: 96px minmax(0, 1fr); }
+    .controls { grid-column: 1 / -1; grid-template-columns: 1fr auto; align-items: end; }
+    .bio { grid-template-columns: repeat(4, minmax(0, 1fr)); }   /* # + Name, then Pos Yr HT WT */
+    .bio label:nth-child(2) { grid-column: span 3; }
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line);
+         padding: 12px 24px; display: flex; gap: 12px; align-items: center; justify-content: flex-end;
+         box-shadow: 0 -4px 16px rgba(0,0,0,.05); }
+  .bar .note { margin-right: auto; color: var(--muted); font-size: 13px; }
+  .hidden { display: none !important; }
+  .hint { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scout <span>Slides</span></h1>
+  <div class="sub">La Salle MBB · opponent scouting deck, pre-filled from ESPN — edit anything before downloading</div>
+</header>
+
+<main>
+  <section class="panel">
+    <div class="row">
+      <label style="flex:1;min-width:260px">Opponent
+        <input id="teamInput" list="teamList" placeholder="Start typing a team…" autocomplete="off">
+        <datalist id="teamList"></datalist>
+      </label>
+      <button class="primary" id="loadBtn">Load from ESPN</button>
+    </div>
+    <div class="status" id="status">Loading teams…</div>
+  </section>
+
+  <section id="editor" class="hidden">
+    <div class="panel">
+      <div class="row">
+        <label>Title slide name <input id="teamFull" class="w-l"></label>
+        <label>Short name (dividers, "BEAT …") <input id="teamShort" class="w-l"></label>
+        <div class="tools">
+          <button id="addBtn">+ Add player</button>
+          <button id="resetBtn" title="Throw away edits and reload from ESPN">Reset to ESPN</button>
+        </div>
+      </div>
+      <p class="hint">Edits save automatically in this browser. Overview, Offense, Defense, Keys, Shoots, Drives and GO TO stay as "x" in the deck for you to fill in PowerPoint.</p>
+    </div>
+
+    <h2>Starters <span class="count" id="cStarter"></span> <span class="warn" id="starterWarn"></span></h2>
+    <div id="list-starter"></div>
+    <h2>Reserves <span class="count" id="cReserve"></span></h2>
+    <div id="list-reserve"></div>
+    <h2>Left out of the deck <span class="count" id="cOut"></span></h2>
+    <div id="list-out"></div>
+  </section>
+</main>
+
+<div class="bar hidden" id="bar">
+  <span class="note" id="barNote"></span>
+  <button class="gold" id="downloadBtn">Download slides (.pptx)</button>
+</div>
+
+<input type="file" id="fileInput" accept="image/*" class="hidden">
+
+<script>
+const $ = (id) => document.getElementById(id);
+let teams = [];
+let state = null;          // { team: {id,name,location}, season, players: [...] }
+let photoTarget = null;
+
+const FIELDS = [
+  // [key, label, css class]
+  ["jersey", "#", "w-xs"], ["name", "Name", "w-l"], ["pos", "Pos", "w-xs"], ["yr", "Yr", "w-xs"],
+  ["ht", "HT", "w-xs"], ["wt", "WT", "w-xs"],
+];
+const STATS = [
+  ["min", "Min"], ["ppg", "PPG"], ["apg", "APG"], ["rpg", "RPG"],
+  ["fg", "FG%"], ["tp", "3FG%"], ["ft", "FT%"],
+];
+
+function setStatus(msg, err = false) {
+  const s = $("status"); s.textContent = msg; s.classList.toggle("err", err);
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) {
+    let detail = r.statusText;
+    try { detail = (await r.json()).detail || detail; } catch {}
+    throw new Error(detail);
+  }
+  return r;
+}
+
+const draftKey = (id) => `scout-slides:draft:${id}`;
+function save() {
+  if (state) localStorage.setItem(draftKey(state.team.id), JSON.stringify(state));
+  render();
+}
+
+async function init() {
+  try {
+    teams = await (await api("/api/teams")).json();
+    $("teamList").innerHTML = teams.map(t => `<option value="${esc(t.name)}"></option>`).join("");
+    setStatus(`${teams.length} teams. Pick an opponent and load.`);
+    const last = localStorage.getItem("scout-slides:last");
+    if (last) {
+      const t = teams.find(t => t.id === last);
+      if (t) { $("teamInput").value = t.name; loadTeam(false); }
+    }
+  } catch (e) {
+    setStatus(`Couldn't load teams (${e.message}). The server may be waking up — refresh in 30 seconds.`, true);
+  }
+}
+
+function findTeam() {
+  const v = $("teamInput").value.trim().toLowerCase();
+  return teams.find(t => t.name.toLowerCase() === v)
+      || teams.find(t => t.location.toLowerCase() === v)
+      || teams.find(t => t.name.toLowerCase().startsWith(v));
+}
+
+async function loadTeam(fresh) {
+  const t = findTeam();
+  if (!t) { setStatus("Pick a team from the list.", true); return; }
+  $("teamInput").value = t.name;
+  localStorage.setItem("scout-slides:last", t.id);
+  const saved = !fresh && localStorage.getItem(draftKey(t.id));
+  if (saved) {
+    state = JSON.parse(saved);
+    setStatus(`Loaded your saved draft for ${t.name}. "Reset to ESPN" pulls fresh data.`);
+    render(); return;
+  }
+  setStatus(`Pulling ${t.name} roster, stats, game logs and photos from ESPN… (15–40 s)`);
+  $("loadBtn").disabled = true;
+  try {
+    state = await (await api(`/api/scout/${t.id}`)).json();
+    state.players.forEach((p, i) => p._k = `${p.id || "x"}-${i}`);
+    setStatus(`${t.name}, ${state.season}: ${state.players.length} players. Defaults come from ESPN — change anything below.`);
+    save();
+  } catch (e) {
+    setStatus(`ESPN fetch failed: ${e.message}`, true);
+  } finally {
+    $("loadBtn").disabled = false;
+  }
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+}
+
+function render() {
+  if (!state) return;
+  $("editor").classList.remove("hidden");
+  $("bar").classList.remove("hidden");
+  $("teamFull").value = state.team.name || "";
+  $("teamShort").value = state.team.location || "";
+  const groups = { starter: [], reserve: [], out: [] };
+  state.players.forEach(p => (groups[p.role] || groups.out).push(p));
+  for (const role of Object.keys(groups)) {
+    const box = $(`list-${role}`);
+    box.innerHTML = groups[role].map(p => card(p, groups[role])).join("")
+      || `<p class="hint">None.</p>`;
+  }
+  $("cStarter").textContent = `(${groups.starter.length})`;
+  $("cReserve").textContent = `(${groups.reserve.length})`;
+  $("cOut").textContent = `(${groups.out.length})`;
+  $("starterWarn").textContent = groups.starter.length === 5 ? "" : "usually 5";
+  $("barNote").textContent =
+    `${state.team.name}: ${groups.starter.length} starters + ${groups.reserve.length} reserves = ` +
+    `${groups.starter.length + groups.reserve.length + 15} slides`;
+}
+
+function card(p, group) {
+  const idx = group.indexOf(p);
+  const img = p.photo ? `background-image:url('${p.photo.replace(/'/g, "%27")}')` : "";
+  const field = ([k, label]) =>
+    `<label>${label}<input data-k="${p._k}" data-f="${k}" value="${esc(p[k])}"></label>`;
+  return `
+  <div class="player ${p.role === "out" ? "out" : ""}">
+    <div class="photo" style="${img}" data-photo="${p._k}" title="Click to upload a photo"><span>Change photo</span></div>
+    <div class="fields">
+      <div class="bio">${FIELDS.map(field).join("")}</div>
+      <div class="stats">${STATS.map(field).join("")}</div>
+      <label>Big Game Moments
+        <textarea data-k="${p._k}" data-f="moments" rows="2">${esc(p.moments)}</textarea>
+      </label>
+    </div>
+    <div class="controls">
+      <label>Group
+        <select data-k="${p._k}" data-f="role">
+          ${["starter", "reserve", "out"].map(r =>
+            `<option value="${r}" ${p.role === r ? "selected" : ""}>${
+              {starter: "Starter", reserve: "Reserve", out: "Left out"}[r]}</option>`).join("")}
+        </select>
+      </label>
+      <div class="btns">
+        <button class="icon" data-move="-1" data-k="${p._k}" ${idx === 0 ? "disabled" : ""} title="Move up">▲</button>
+        <button class="icon" data-move="1" data-k="${p._k}" ${idx === group.length - 1 ? "disabled" : ""} title="Move down">▼</button>
+        <button class="icon" data-del="${p._k}" title="Remove player">✕</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+const byKey = (k) => state.players.find(p => p._k === k);
+
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "teamFull") { state.team.name = el.value; return persistQuiet(); }
+  if (el.id === "teamShort") { state.team.location = el.value; return persistQuiet(); }
+  const p = el.dataset.k && byKey(el.dataset.k);
+  if (!p || !el.dataset.f || el.tagName === "SELECT") return;
+  p[el.dataset.f] = el.value;
+  persistQuiet();
+});
+
+function persistQuiet() {   // save without re-rendering (keeps cursor position)
+  localStorage.setItem(draftKey(state.team.id), JSON.stringify(state));
+  $("barNote").textContent = $("barNote").textContent.replace(/^[^:]*:/, `${state.team.name}:`);
+}
+
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.tagName === "SELECT" && el.dataset.f === "role") {
+    const p = byKey(el.dataset.k);
+    p.role = el.value;
+    // Move to the end of its new group.
+    state.players = state.players.filter(x => x !== p).concat(p);
+    save();
+  }
+});
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("button, .photo");
+  if (!el) return;
+  if (el.dataset.move) {
+    const p = byKey(el.dataset.k);
+    const group = state.players.filter(x => x.role === p.role);
+    const j = group.indexOf(p) + Number(el.dataset.move);
+    if (j < 0 || j >= group.length) return;
+    const other = group[j];
+    const a = state.players.indexOf(p), b = state.players.indexOf(other);
+    [state.players[a], state.players[b]] = [state.players[b], state.players[a]];
+    save();
+  } else if (el.dataset.del) {
+    const p = byKey(el.dataset.del);
+    if (p) { state.players = state.players.filter(x => x !== p); save(); }
+  } else if (el.dataset.photo) {
+    photoTarget = el.dataset.photo;
+    $("fileInput").value = "";
+    $("fileInput").click();
+  }
+});
+
+$("fileInput").addEventListener("change", async () => {
+  const f = $("fileInput").files[0];
+  const p = photoTarget && byKey(photoTarget);
+  if (!f || !p) return;
+  p.photo = await shrink(f);
+  save();
+});
+
+// Resize uploads to at most 600x800 so drafts and requests stay small.
+function shrink(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 600 / img.width, 800 / img.height);
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL("image/jpeg", 0.88));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$("loadBtn").addEventListener("click", () => loadTeam(false));
+$("teamInput").addEventListener("keydown", (e) => { if (e.key === "Enter") loadTeam(false); });
+$("resetBtn").addEventListener("click", () => {
+  if (!state) return;
+  localStorage.removeItem(draftKey(state.team.id));
+  loadTeam(true);
+});
+$("addBtn").addEventListener("click", () => {
+  state.players.push({ _k: `new-${Date.now()}`, id: "", name: "", jersey: "", pos: "", yr: "",
+    ht: "", wt: "", min: "", ppg: "", apg: "", rpg: "", fg: "", tp: "", ft: "",
+    photo: "", moments: "", role: "reserve" });
+  save();
+  const inputs = document.querySelectorAll(`#list-reserve input[data-f="name"]`);
+  inputs[inputs.length - 1]?.focus();
+});
+
+$("downloadBtn").addEventListener("click", async () => {
+  const btn = $("downloadBtn");
+  btn.disabled = true; btn.textContent = "Building…";
+  try {
+    const players = state.players.filter(p => p.role !== "out");
+    const r = await api("/api/deck", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ team: state.team, players }),
+    });
+    const blob = await r.blob();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `${(state.team.name || "Opponent").replace(/[\\/:*?"<>|]/g, "")} Scout Slides.pptx`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) {
+    alert(`Couldn't build the deck: ${e.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = "Download slides (.pptx)";
+  }
+});
+
+init();
+</script>
+</body>
+</html>
