@@ -70,9 +70,8 @@ def _v(x: Any) -> str:
 
 
 def _name_size(text: str) -> int:
-    # The template's name box fits ~17 characters at 30pt (Aaron used 26pt
-    # for "#14 Julian Washington").
-    return 30 if len(text) <= 17 else max(20, int(30 * 17.5 / len(text)))
+    # The name box fits ~26 characters at 30pt.
+    return 30 if len(text) <= 26 else max(20, int(30 * 26 / len(text)))
 
 
 # --------------------------------------------------------------------------- #
@@ -155,35 +154,32 @@ def _photo_bytes(url: str, aspect: float) -> bytes | None:
 # Card
 # --------------------------------------------------------------------------- #
 
+STAT_KEYS = {"stat_min": "min", "stat_ppg": "ppg", "stat_apg": "apg", "stat_rpg": "rpg",
+             "stat_fg": "fg", "stat_tp": "tp", "stat_ft": "ft"}
+
+
 def _fill_card(slide, p: dict[str, Any], photo: bytes | None) -> None:
+    """Fill the named shapes of the template card (see tools/make_template.py)."""
     for shape in slide.shapes:
-        if shape.shape_type == 13 and photo:            # picture
+        name = shape.name
+        if name == "photo" and photo:
             _, rid = slide.part.get_or_add_image_part(io.BytesIO(photo))
             shape._element.blipFill.blip.rEmbed = rid
-            continue
-        if not shape.has_text_frame:
-            continue
-        paras = shape.text_frame.paragraphs
-        text = shape.text_frame.text.strip()
-        if text.startswith("#"):
-            name = f"#{p.get('jersey', '')} {p.get('name', '')}".strip()
-            _set_para(paras[0], name, _name_size(name))
-        elif text.startswith("Pos:") and len(paras) >= 2:
-            _set_para(paras[0], f"Pos: {_v(p.get('pos'))} Yr: {_v(p.get('yr'))}  ")
-            _set_para(paras[1], f"HT: {_v(p.get('ht'))}  WT: {_v(p.get('wt'))}")
-        elif text.startswith("Min:") and len(paras) >= 2:
-            _set_para(paras[0], f"Min: {_v(p.get('min'))} PPG: {_v(p.get('ppg'))} "
-                                f"APG: {_v(p.get('apg'))}\u00a0 RPG: {_v(p.get('rpg'))}")
-            _set_para(paras[1], f"FG%: {_v(p.get('fg'))}%  3FG%: {_v(p.get('tp'))}%  "
-                                f"FT%: {_v(p.get('ft'))}%")
-        elif text.startswith("Big Game Moments"):
-            moments = (p.get("moments") or "").strip() or "x"
-            if len(paras) >= 2:
-                _set_para(paras[1], moments)
-                for extra in paras[2:]:
-                    extra._p.getparent().remove(extra._p)
-            else:
-                _set_para(paras[0], f"Big Game Moments:\n{moments}")
+        elif name == "name":
+            text = f"#{p.get('jersey', '')} {p.get('name', '')}".strip()
+            _set_para(shape.text_frame.paragraphs[0], text, _name_size(text))
+        elif name == "bio":
+            wt = p.get("wt")
+            parts = [_v(p.get("pos")), _v(p.get("yr")), _v(p.get("ht")),
+                     f"{wt} lbs" if wt else "x"]
+            _set_para(shape.text_frame.paragraphs[0], "  \u2022  ".join(parts))
+        elif name in STAT_KEYS:
+            # No "%" sign: the tile label (FG% / 3P% / FT%) already says it.
+            _set_para(shape.text_frame.paragraphs[1], _v(p.get(STAT_KEYS[name])))
+        elif name == "moments":
+            text = (p.get("moments") or "").strip() or "x"
+            size = 13 if len(text) <= 150 else 12 if len(text) <= 200 else 11
+            _set_para(shape.text_frame.paragraphs[1], text, size)
 
 
 def build_deck(team: dict[str, Any], players: list[dict[str, Any]]) -> bytes:
@@ -191,7 +187,7 @@ def build_deck(team: dict[str, Any], players: list[dict[str, Any]]) -> bytes:
     _replace_tokens(prs, team)
     slides = list(prs.slides)
     card = slides[CARD]
-    frame = next(s for s in card.shapes if s.shape_type == 13)
+    frame = next(s for s in card.shapes if s.name == "photo")
     aspect = frame.width / frame.height
 
     starters = [p for p in players if p.get("role") == "starter"]
