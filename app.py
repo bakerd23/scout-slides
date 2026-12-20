@@ -9,6 +9,7 @@ editable on the page before download; ESPN only provides the starting draft.
   POST /api/deck          -> .pptx built from the (edited) draft
 """
 
+import logging
 import re
 import time
 from typing import Any
@@ -23,6 +24,7 @@ import deck
 import espn
 
 app = FastAPI(title="Scout Slides", version="1.0.0")
+log = logging.getLogger("scout-slides")
 STATIC = __file__.rsplit("app.py", 1)[0] + "static"
 
 _CACHE: dict[str, tuple[float, Any]] = {}
@@ -76,7 +78,12 @@ class DeckRequest(BaseModel):
 
 @app.post("/api/deck")
 def build(req: DeckRequest):
-    data = deck.build_deck(req.team, req.players)
+    try:
+        data = deck.build_deck(req.team, req.players)
+    except Exception as e:
+        # Log the full traceback (Render logs) and tell the page what broke.
+        log.exception("deck build failed")
+        raise HTTPException(500, f"Deck build failed: {type(e).__name__}: {e}")
     name = (req.team.get("name") or req.team.get("location") or "Opponent").strip()
     filename = re.sub(r'[\\/:*?"<>|]', "", f"{name} Scout Slides.pptx")
     return Response(
