@@ -111,6 +111,19 @@ _JSONLD_PERSON_RE = re.compile(
     re.IGNORECASE)
 # "head"/"headshot" in a label marks a headshot -- but not "header" (banner).
 _HEAD_RE = re.compile(r"head(?!er)", re.IGNORECASE)
+# Season in a label: "2026", "25-26" -> 2026. Used to prefer this year's
+# headshot over an old one still on the page.
+_YEAR_RE = re.compile(r"(?<!\d)(?:20(\d\d)|\d\d[-_](\d\d))(?!\d)")
+# A staff title next to a photo on the roster page. Only used to keep a
+# last-name-only match off a coach who shares the name (BYU: player Adam
+# Stewart vs. "Chief of Staff" Doug Stewart). Whole titles only: single words
+# like "video" or "coach" also turn up in JSON keys and player bios.
+_STAFF_RE = re.compile(
+    r"\b(?:(?:associate |assistant )?head coach|assistant coach|chief of staff|"
+    r"director of [a-z]+|[a-z]+ coordinator|graduate (?:assistant|manager)|"
+    r"athletic trainer|strength (?:and|&) conditioning|coaches ?/ ?staff|"
+    r"coaching staff|support staff)\b", re.IGNORECASE)
+_STAFF_WINDOW = 400
 # Some athletics sites (e.g. UMES) 404 the python-requests default UA.
 HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; Scout-Slides/1.0)"}
 _IMG_EXT_RE = re.compile(r"\.(?:jpe?g|png|webp)$", re.IGNORECASE)
@@ -201,39 +214,69 @@ def _first_last(name: str) -> tuple[str, str] | None:
     return (toks[0], toks[-1]) if len(toks) >= 2 else None
 
 
-def _match(player_name: str, cands: list[tuple[set[str], str, bool]],
+def _label_year(label: str) -> int:
+    years = [y for y in (int(a or b) for a, b in _YEAR_RE.findall(label))
+             if 15 <= y <= 40]
+    return max(years, default=0)
+
+
+def _match(player_name: str, cands: list[tuple[set[str], str, bool, int, bool]],
            unique_last: bool = False) -> str | None:
     """Best image whose label has the player's first and last name. If
     unique_last (no teammate shares the last name), also accept a label with
     only the last name -- some schools name files "Furphy.png" with no alt --
-    but only when exactly one image matches it."""
+    but only when exactly one image matches it and it does not sit next to
+    a staff title. Among equal matches, the newest season wins."""
     fl = _first_last(player_name)
     if not fl:
         return None
     first, last = fl
-    best, best_score = None, 0
-    for label_toks, url, is_head in cands:
+    best, best_score = None, (0, 0)
+    for label_toks, url, is_head, year, _ in cands:
         if first in label_toks and last in label_toks:
-            score = 2 + (1 if is_head else 0)
+            score = (2 + (1 if is_head else 0), year)
             if score > best_score:
                 best, best_score = url, score
     if best or not unique_last:
         return best
-    last_only = [url for label_toks, url, _ in cands if last in label_toks]
-    return last_only[0] if len(last_only) == 1 else None
+    last_only = [(url, staff) for label_toks, url, _, _, staff in cands
+                 if last in label_toks]
+    if len(last_only) != 1 or last_only[0][1]:
+        return None
+    return last_only[0][0]
 
 
-def scrape(url: str) -> list[tuple[set[str], str, bool]]:
+def _near_staff(page: str, src: str, names: list[str]) -> bool:
+    """Any appearance of the image (by URL, file name, or a label it was
+    found under) has a staff title within _STAFF_WINDOW characters."""
+    for needle in {src, _filename(src), *names}:
+        if len(needle) < 6:
+            continue
+        i = page.find(needle)
+        while i >= 0:
+            lo, hi = max(0, i - _STAFF_WINDOW), i + len(needle) + _STAFF_WINDOW
+            if _STAFF_RE.search(page, lo, hi):
+                return True
+            i = page.find(needle, i + 1)
+    return False
+
+
+def scrape(url: str) -> list[tuple[set[str], str, bool, int, bool]]:
     r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
     r.raise_for_status()
     # The same image often appears twice (an unlabeled thumbnail and a
     # labeled full-size card), so merge labels per URL.
+    page = _UNICODE_ESC_RE.sub(lambda m: chr(int(m.group(1), 16)), r.text)
     labels: dict[str, str] = {}
+    raw_names: dict[str, list[str]] = {}
     for label, src in _candidates(r.text, r.url):
         labels[src] = labels.get(src, "") + " " + label
+        raw_names.setdefault(src, []).append(label.strip())
     # Prefer headshots ("head" in the name) and roster-card photos (linked to
     # the player's bio) over news/action photos that also carry the name.
-    return [(set(_tokens(lb)), src, bool(_HEAD_RE.search(lb)) or "full bio" in lb.lower())
+    return [(set(_tokens(lb)), src,
+             bool(_HEAD_RE.search(lb)) or "full bio" in lb.lower(),
+             _label_year(lb), _near_staff(page, src, raw_names[src]))
             for src, lb in labels.items()]
 
 
